@@ -1,4 +1,4 @@
-"""Generates frontend/index.html with GeoJSON data embedded inline."""
+"""Generates docs/index.html with GeoJSON data embedded inline."""
 
 import json
 import csv
@@ -11,7 +11,7 @@ ROOT           = Path(__file__).parent.parent
 GEOJSON_PATH   = ROOT / "data" / "postcode_voronoi.geojson"
 PREFIX4_PATH   = ROOT / "data" / "postcode_voronoi_prefix4.geojson"
 BEACHES_PATH   = ROOT / "data" / "beaches.csv"
-OUT_PATH       = ROOT / "frontend" / "index.html"
+OUT_PATH       = ROOT / "docs" / "index.html"
 
 # Bounding box for the AML core — filters out huge outlying Voronoi cells
 # that extend into Santarém/Almeirim/Coruche and other non-AML areas.
