@@ -23,7 +23,7 @@ showing travel times across Greater Lisbon.
 ## Stack
 - Frontend: Vanilla HTML/JS + Leaflet 1.9.4 + CartoDB Positron basemap
 - Routing: OpenRouteService (ORS) API
-- ORS API key: eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6ImMxOTg4ZDQ5ZTZhNjQyNTliYWFmMmU2MzRmZGEzODQwIiwiaCI6Im11cm11cjY0In0=
+- ORS API key: stored in `.env` (gitignored, never committed). Format: `ORS_API_KEY=your_key_here`
 - Preprocessing: Python (pandas, requests, scipy, shapely)
 
 ## Repo structure

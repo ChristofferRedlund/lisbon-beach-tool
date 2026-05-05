@@ -17,8 +17,11 @@ import math
 import requests
 import pandas as pd
 from pathlib import Path
+from dotenv import load_dotenv
+import os
 
-API_KEY = "eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjBiMmRhN2NkZDZlYzQ3Y2VhYWI1ODYyYzM2YmU2ZDBmIiwiaCI6Im11cm11cjY0In0="
+load_dotenv()
+API_KEY = os.environ["ORS_API_KEY"]
 MATRIX_URL = "https://api.openrouteservice.org/v2/matrix/driving-car"
 
 DATA_DIR = Path(__file__).parent.parent / "data"
