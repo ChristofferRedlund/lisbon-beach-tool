@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lisbon Travel Time Map</title>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Sora', system-ui, sans-serif; }
+    #map { width: 100vw; height: 100vh; }
+
+    .panel {
+      position: absolute; top: 18px; left: 18px; z-index: 1000;
+      background: rgba(255,255,255,0.97); border-radius: 18px;
+      padding: 18px 20px; box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+      width: 250px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .panel-title   { font-size: 15px; font-weight: 700; color: #12112a; letter-spacing: -0.02em; }
+    .panel-sub     { font-size: 11px; color: #aaa; margin-top: 2px; }
+    .divider       { height: 1px; background: #f0eef8; }
+    .section-label { font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: #bbb; margin-bottom: 7px; }
+
+    .toggle-group { display: flex; background: #f3f0f9; border-radius: 11px; padding: 3px; gap: 2px; }
+    .toggle-btn {
+      flex: 1; padding: 8px 4px; border: none; border-radius: 9px;
+      font-family: inherit; font-size: 11px; font-weight: 400;
+      cursor: pointer; background: transparent; color: #999;
+      transition: all 0.18s ease;
+    }
+    .toggle-btn.active {
+      background: white; color: #3d1a72; font-weight: 600;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.10);
+    }
+
+    .legend-item   { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; font-size: 12px; color: #333; font-weight: 500; }
+    .legend-swatch { width: 30px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.07); flex-shrink: 0; }
+
+    .loading {
+      position: absolute; inset: 0;
+      background: rgba(245,242,250,0.78); backdrop-filter: blur(4px);
+      z-index: 2000; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 14px;
+    }
+    .loading.hidden { display: none; }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 3px solid #e0d5f0; border-top-color: #6b35b8;
+      border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
+    .loading-text { font-size: 13px; font-weight: 500; color: #6b35b8; }
+
+    .toast {
+      position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #c0392b; color: white; padding: 11px 22px; border-radius: 12px;
+      font-size: 12px; font-weight: 500; z-index: 3000;
+      max-width: 340px; text-align: center; display: none;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="panel">
+  <div>
+    <div class="panel-title">Lisbon Travel Time</div>
+    <div class="panel-sub">From Rossio Station</div>
+  </div>
+  <div class="divider"></div>
+  <div>
+    <div class="section-label">Transport Mode</div>
+    <div class="toggle-group">
+      <button class="toggle-btn active" id="btn-car"   onclick="setMode('driving-car')">🚗 Car</button>
+      <button class="toggle-btn"        id="btn-walk"  onclick="setMode('foot-walking')">🚶 Walk</button>
+      <button class="toggle-btn"        id="btn-cycle" onclick="setMode('cycling-regular')">🚴 Cycle</button>
+    </div>
+  </div>
+  <div>
+    <div class="section-label">Travel Time</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#c9a6e8"></div>60 min</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#9b60cc"></div>45 min</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#6b2fa8"></div>30 min</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#3d0e72"></div>15 min</div>
+  </div>
+</div>
+
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <div class="loading-text">Calculating routes…</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  const API_KEY       = 'eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6ImMxOTg4ZDQ5ZTZhNjQyNTliYWFmMmU2MzRmZGEzODQwIiwiaCI6Im11cm11cjY0In0=';
+  const CENTER_LATLNG = [38.7143, -9.1393];
+  const CENTER_LNGLAT = [-9.1393, 38.7143];
+  const RANGES        = [3600, 2700, 1800, 900];
+  const LABELS        = ['60 min', '45 min', '30 min', '15 min'];
+  const COLORS        = ['#c9a6e8', '#9b60cc', '#6b2fa8', '#3d0e72'];
+  const FILL_OP       = [0.18, 0.24, 0.30, 0.37];
+
+  // ── Water body polygons (mask over isochrones) ────────
+  // Approximate CartoDB Positron water colour
+  const WATER = '#b8cdd8';
+
+  // Tejo / Tagus estuary
+  const TEJO = [[
+    [-9.38, 38.722], [-9.28, 38.718], [-9.20, 38.713], [-9.13, 38.708],
+    [-9.06, 38.703], [-8.98, 38.699], [-8.90, 38.700], [-8.84, 38.718],
+    [-8.84, 38.638], [-8.90, 38.636], [-8.97, 38.637], [-9.04, 38.642],
+    [-9.11, 38.648], [-9.17, 38.653], [-9.24, 38.657], [-9.31, 38.661],
+    [-9.38, 38.665], [-9.42, 38.672],
+    [-9.43, 38.695], [-9.38, 38.722]
+  ]];
+
+  // Atlantic Ocean — west of Portugal coastline
+  const ATLANTIC = [[
+    [-9.41, 39.40],
+    [-9.52, 39.10], [-9.54, 38.98], [-9.52, 38.83],
+    [-9.44, 38.72], // near Cascais
+    [-9.38, 38.66], // south of Cascais
+    [-9.25, 38.63], // Trafaria / Caparica
+    [-9.24, 38.55], [-9.23, 38.42], // Arrábida west coast → Cabo Espichel
+    [-9.00, 38.35], // south coast Arrábida / Setúbal peninsula tip
+    [-10.50, 38.35], [-10.50, 39.40],
+    [-9.41, 39.40]
+  ]];
+
+  // Sado estuary (south of Setúbal)
+  const SADO = [[
+    [-8.72, 38.64], [-8.73, 38.56], [-8.77, 38.44],
+    [-8.85, 38.38], [-8.96, 38.41], [-8.99, 38.52],
+    [-8.97, 38.62], [-8.88, 38.65], [-8.78, 38.65], [-8.72, 38.64]
+  ]];
+
+  // ── Map init ──────────────────────────────────────────
+  const map = L.map('map').setView(CENTER_LATLNG, 10);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a> | Routes: <a href="https://openrouteservice.org">ORS</a>',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(map);
+
+  // ── Custom pane for water mask (sits above isochrones) ─
+  const waterPane = map.createPane('waterMask');
+  waterPane.style.zIndex = 450; // above overlayPane (400), below markers (600)
+
+  const waterStyle = {
+    pane: 'waterMask',
+    fillColor: WATER, fillOpacity: 0.92,
+    color: 'transparent', weight: 0,
+    interactive: false
+  };
+
+  L.geoJSON({ type:'Feature', geometry:{ type:'Polygon', coordinates: TEJO     } }, { style: waterStyle }).addTo(map);
+  L.geoJSON({ type:'Feature', geometry:{ type:'Polygon', coordinates: ATLANTIC  } }, { style: waterStyle }).addTo(map);
+  L.geoJSON({ type:'Feature', geometry:{ type:'Polygon', coordinates: SADO      } }, { style: waterStyle }).addTo(map);
+
+  // ── Rossio marker ─────────────────────────────────────
+  const centerIcon = L.divIcon({
+    className: '',
+    html: '<div style="width:14px;height:14px;background:#e63946;border:2.5px solid white;border-radius:50%;box-shadow:0 2px 8px rgba(230,57,70,0.5);"></div>',
+    iconSize: [14,14], iconAnchor: [7,7]
+  });
+  L.marker(CENTER_LATLNG, { icon: centerIcon })
+    .addTo(map)
+    .bindPopup('<b>Rossio Station</b><br>Central Lisbon');
+
+  // ── State ─────────────────────────────────────────────
+  let isoLayer, currentMode = 'driving-car';
+
+  // ── ORS fetch ─────────────────────────────────────────
+  async function fetchIsochrones(mode) {
+    const res = await fetch(`https://api.openrouteservice.org/v2/isochrones/${mode}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': API_KEY,
+        'Content-Type': 'application/json',
+        'Accept': 'application/geo+json'
+      },
+      body: JSON.stringify({
+        locations:  [CENTER_LNGLAT],
+        range:      RANGES,
+        range_type: 'time',
+        smoothing:  0.5          // smoother polygon edges
+      })
+    });
+    if (!res.ok) throw new Error(`ORS returned HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // ── Render isochrones ─────────────────────────────────
+  async function renderIsochrones(mode) {
+    setLoading(true);
+    if (isoLayer) { map.removeLayer(isoLayer); isoLayer = null; }
+
+    try {
+      const geojson = await fetchIsochrones(mode);
+
+      isoLayer = L.layerGroup().addTo(map);
+      geojson.features.forEach((feature, i) => {
+        L.geoJSON(feature, {
+          style: {
+            fillColor:   COLORS[i],
+            fillOpacity: FILL_OP[i],
+            color:       COLORS[i],
+            weight: 1.5, opacity: 0.8
+          }
+        })
+          .bindPopup(`<b>${LABELS[i]}</b> by ${modeName(mode)}`)
+          .addTo(isoLayer);
+      });
+
+    } catch (err) {
+      showToast('Could not load isochrones: ' + err.message);
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ── Mode switch ───────────────────────────────────────
+  function setMode(mode) {
+    if (mode === currentMode) return;
+    currentMode = mode;
+    document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+    ({ 'driving-car': 'btn-car', 'foot-walking': 'btn-walk', 'cycling-regular': 'btn-cycle' });
+    const ids = { 'driving-car':'btn-car', 'foot-walking':'btn-walk', 'cycling-regular':'btn-cycle' };
+    document.getElementById(ids[mode]).classList.add('active');
+    renderIsochrones(mode);
+  }
+
+  function modeName(m) {
+    return { 'driving-car':'car', 'foot-walking':'walking', 'cycling-regular':'cycling' }[m];
+  }
+
+  function setLoading(on) { document.getElementById('loading').classList.toggle('hidden', !on); }
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.style.display = 'block';
+    setTimeout(() => t.style.display = 'none', 6000);
+  }
+
+  // ── Go ────────────────────────────────────────────────
+  renderIsochrones('driving-car');
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Auto-downloaded cache files (large, re-downloaded by step 4)
+data/ne_10m_land.geojson
+data/ne_10m_lakes.geojson
+data/osm_coastline_ways.json
+
+# Unused reference / scratch files
+data/ne_10m_admin_0_countries.geojson
+data/_geojson_compact.txt
+
+# Python
+__pycache__/
+*.pyc
+
+# System
+.DS_Store
+Thumbs.db
